@@ -1,0 +1,71 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<title>Mata encantada</title>
+<meta name="claude:search" content="Jogo de estratégia em tempo real (RTS) em 3D no navegador, com tema de folclore brasileiro. O jogador escolhe entre duas facções, a Mata do Curupira ou a Cinza da Cabra-cabriola, colhe recursos, constrói, treina tropas e destrói a base de um rival controlado pelo computador, que também monta economia, ou resiste a ondas de ataque. Visual low-poly colorido, com minimapa, névoa de guerra e ondas de inimigos. Em português.">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Caprasimo&family=Figtree:wght@500;700;800&display=swap">
+<link rel="stylesheet" href="estilo.css">
+<script type="importmap">{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.180.0/build/three.module.js"}}</script>
+</head>
+<body>
+<canvas id="tela" aria-label="Campo de jogo"></canvas>
+<canvas id="sobre"></canvas>
+<div id="caixa" hidden></div>
+
+<header id="topo" hidden>
+  <span class="rec" title="Seiva"><i class="seiva"></i><b id="r-seiva">0</b></span>
+  <span class="rec" title="Madeira"><i class="madeira"></i><b id="r-madeira">0</b></span>
+  <span class="rec" title="População"><i class="pop"></i><b id="r-pop">0/0</b></span>
+  <span id="r-onda"></span>
+  <button id="b-obreiro" title="Próximo semeador parado (tecla .)" hidden></button>
+  <button id="b-som" aria-label="Som">Som</button>
+  <button id="b-pausa" aria-label="Pausar (P)">Pausar</button>
+</header>
+<p id="meta" hidden></p>
+<p id="aviso" role="status"></p>
+<button id="b-heroi" hidden title="Ir ao herói (espaço)"></button>
+<button id="b-tropa" hidden>Toda a tropa</button>
+
+<footer id="painel" hidden>
+  <canvas id="mini" width="192" height="192" aria-label="Minimapa"></canvas>
+  <section id="info"></section>
+  <nav id="cmd"></nav>
+</footer>
+
+<main id="abre">
+  <div>
+    <h1 id="titulo">Mata encantada</h1>
+    <p id="lema">A cinza abriu uma fenda do outro lado do rio. Junte seiva, desperte os guardiões e leve o Curupira até lá.</p>
+    <fieldset id="fac"><legend>Facção</legend>
+      <label id="f-mata"><input type="radio" name="fac" value="mata" id="f1" checked><span><img alt=""><b>Mata</b><small>Resiste, cura e atordoa</small></span></label>
+      <label id="f-cinza"><input type="radio" name="fac" value="cinza" id="f2"><span><img alt=""><b>Cinza</b><small>Enxame, fogo e saque</small></span></label>
+    </fieldset>
+    <fieldset id="modo"><legend>Adversário</legend>
+      <label><input type="radio" name="modo" value="rival" id="m1" checked><span>Rival inteligente</span></label>
+      <label><input type="radio" name="modo" value="ondas" id="m2"><span>Ondas</span></label>
+    </fieldset>
+    <fieldset id="dif"><legend>Dificuldade</legend>
+      <label><input type="radio" name="dif" value="facil" id="d1"><span>Fácil</span></label>
+      <label><input type="radio" name="dif" value="normal" id="d2" checked><span>Normal</span></label>
+      <label><input type="radio" name="dif" value="dificil" id="d3"><span>Difícil</span></label>
+    </fieldset>
+    <p class="acoes"><button id="jogar" disabled>Carregando…</button><button id="continuar" hidden>Continuar partida</button></p>
+    <dl class="mouse">
+      <dt>Selecionar</dt><dd>clique ou arraste uma caixa</dd>
+      <dt>Mover, atacar, colher</dt><dd>botão direito</dd>
+      <dt>Câmera</dt><dd>setas ou borda da tela, roda dá zoom</dd>
+      <dt>Grupos</dt><dd>Ctrl+1 a 9 grava, 1 a 9 chama</dd>
+      <dt>Herói</dt><dd>espaço centraliza</dd>
+    </dl>
+    <dl class="toque">
+      <dt>Selecionar</dt><dd>toque na unidade</dd>
+      <dt>Mover, atacar, colher</dt><dd>toque no destino</dd>
+      <dt>Câmera</dt><dd>arraste com um dedo, zoom com dois</dd>
+    </dl>
+  </div>
+</main>
+<script type="module" src="js/principal.js"></script>
+</body>
+</html>

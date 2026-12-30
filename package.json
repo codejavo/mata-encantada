@@ -1,0 +1,16 @@
+{
+  "name": "mata-encantada",
+  "version": "1.0.0",
+  "description": "RTS original em 3D com tema de folclore brasileiro",
+  "scripts": {
+    "test": "node test/sim.test.mjs"
+  },
+  "keywords": [],
+  "author": "",
+  "license": "UNLICENSED",
+  "devDependencies": {
+    "three": "0.180.0"
+  },
+  "type": "module",
+  "private": true
+}

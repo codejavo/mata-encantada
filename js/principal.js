@@ -1,7 +1,7 @@
 // Junta tudo: entrada, painel, som e laço do jogo.
-import { T, M, DIF, FAC, xpNivel, NIVEL_MAX } from './dados.js';
+import { T, ITENS, LOJA, MOCHILA, M, DIF, FAC, xpNivel, NIVEL_MAX } from './dados.js';
 import { Sim, DT } from './sim.js';
-import { Cena, retratos } from './cena.js';
+import { Cena, retratos, TEX } from './cena.js';
 import { N, terreno, BASE, FENDA } from './mapa.js';
 const $ = i => document.getElementById(i), grosso = matchMedia('(pointer:coarse)').matches;
 let sim, sel = [], modo = null, jogando = false, pausado = false, acum = 0, textos = [], alertaT = 0, ping = null, feitas = {};
@@ -45,6 +45,7 @@ function usaModo(p, e, soma) {
   if (modo.k === 'ataca') { e?.time > 0 ? sim.ordem({ k: 'esperta', ids, x: p.x, z: p.z, alvo: e.id }) : sim.ordem({ k: 'ataca', ids, x: p.x, z: p.z }); cena.onda(p.x, p.z, 1.2, '#ff5136', .4); som('ordem'); }
   if (modo.k === 'poe') { if (sim.ordem({ k: 'constroi', t: modo.t, x: Math.round(p.x), z: Math.round(p.z), ids })) som('ordem'); else return; }
   if (modo.k === 'magia') sim.ordem({ k: 'magia', m: modo.m, x: p.x, z: p.z });
+  if (modo.k === 'item') sim.ordem({ k: 'item', i: modo.i, x: p.x, z: p.z });
   if (!soma) modo = null; painel(true);
 }
 const seguro = (px, py) => { const p = cena.chao(px, py); return { x: Math.max(1, Math.min(N - 1, p.x)), z: Math.max(1, Math.min(N - 1, p.z)) }; };
@@ -89,7 +90,7 @@ addEventListener('keydown', e => {
   const n = /^Digit([1-9])$/.exec(e.code)?.[1]; if (n) { e.preventDefault(); if (e.ctrlKey || e.shiftKey) { grupos[n] = meus().map(u => u.id); aviso('Grupo ' + n + ' gravado', 900); } else { const g = (grupos[n] || []).filter(i => sim.pega(i)); if (g.length) { if (g.join() === sel.join()) vaiPara(sim.pega(g[0])); escolhe(g); } } return; }
   if (e.ctrlKey) return; if (k === 'escape') { modo ? modo = null : sel = []; return painel(true); }
   if (k === ' ') { e.preventDefault(); const h = sim.pega(sim.heroi); if (h) { escolhe([h.id]); vaiPara(h); } return; } if (k === '.') return obreiroParado();
-  const b = botoes.find(b => b.k === k); if (b && !e.repeat) aciona(b);
+  const b = botoes.find(b => b.k === k); if (b && !e.repeat) return aciona(b); const v = 'zxcv'.indexOf(k); if (v >= 0 && !e.repeat) usaItem(v);
 });
 addEventListener('keyup', e => tecla.delete(e.key.toLowerCase())); addEventListener('blur', () => tecla.clear());
 
@@ -98,14 +99,14 @@ const ICO = { baforada: '<path d="M5 20h7M12 20 34 8M12 20l22 12M20 20h5M30 14v0
 let botoes = [], chaveP = '';
 function lista() {
   const u = meus(), r = []; if (!u.length) return r; const mov = u.filter(e => T[e.t].vel), h = u.find(e => T[e.t].heroi), p = u[0];
-  if (!mov.length) { if (p.prog >= 1) (T[p.t].treina || []).forEach((t, i) => r.push({ k: 'qwe'[i], tipo: 'treina', t, nome: T[t].nome, desc: T[t].desc, custo: T[t].custo, pop: T[t].pop })); return r; }
+  if (!mov.length) { if (p.prog >= 1) (T[p.t].treina || []).forEach((t, i) => r.push({ k: 'qwe'[i], tipo: 'treina', t, nome: T[t].nome, desc: T[t].desc, custo: T[t].custo, pop: T[t].pop })); if (T[p.t].base && u.length === 1) LOJA.forEach((t, i) => r.push({ k: 'werdf'[i], tipo: 'compra', t, nome: ITENS[t].nome, curto: ITENS[t].nome.split(' ')[0], desc: ITENS[t].desc + ' O herói precisa estar perto da base.', custo: ITENS[t].custo })); return r; }
   if (h) T[h.t].magias.forEach((m, i) => r.push({ k: 'qwe'[i], tipo: 'magia', m, nome: M[m].nome, curto: M[m].curto, desc: M[m].desc, mana: M[m].mana, nivel: M[m].nivel }));
   else if (mov.every(e => T[e.t].obreiro)) F().predios.forEach((t, i) => r.push({ k: 'qwe'[i], tipo: 'poe', t, nome: T[t].nome, curto: T[t].curto, desc: T[t].desc, custo: T[t].custo }));
   r.push({ k: 'a', tipo: 'ataca', nome: 'Atacar', desc: 'Avança e enfrenta tudo no caminho.' }, { k: 's', tipo: 'para', nome: 'Parar', desc: 'Interrompe a ordem atual.' }, { k: 'h', tipo: 'guarda', nome: 'Guardar', desc: 'Fica no lugar e só ataca quem chegar perto.' }); return r;
 }
 function aciona(b) {
   const ids = meus().map(u => u.id);
-  if (b.tipo === 'treina') { if (sim.ordem({ k: 'treina', t: b.t, ids })) som('sel'); } else if (b.tipo === 'poe') { if (sim.seiva < b.custo[0] || sim.madeira < b.custo[1]) { aviso(sim.seiva < b.custo[0] ? 'Falta seiva' : 'Falta madeira'); som('nao'); } else modo = { k: 'poe', t: b.t }; }
+  if (b.tipo === 'treina') { if (sim.ordem({ k: 'treina', t: b.t, ids })) som('sel'); } else if (b.tipo === 'compra') sim.ordem({ k: 'compra', t: b.t }); else if (b.tipo === 'poe') { if (sim.seiva < b.custo[0] || sim.madeira < b.custo[1]) { aviso(sim.seiva < b.custo[0] ? 'Falta seiva' : 'Falta madeira'); som('nao'); } else modo = { k: 'poe', t: b.t }; }
   else if (b.tipo === 'magia') { const h = sim.pega(sim.heroi); if (M[b.m].mira && h && h.nivel >= b.nivel && h.esp[b.m] <= 0 && h.mana >= b.mana) modo = { k: 'magia', m: b.m }; else sim.ordem({ k: 'magia', m: b.m, x: 0, z: 0 }); } else if (b.tipo === 'ataca') modo = { k: 'ataca' }; else { sim.ordem({ k: b.tipo, ids }); som('ordem'); }
   painel(true);
 }
@@ -116,20 +117,31 @@ function painel(forca) {
     chaveP = k; botoes = lista(); $('dica')?.remove();
     $('cmd').innerHTML = botoes.map((b, i) => `<button data-i="${i}" aria-label="${b.nome}" class="${modo && (modo.k === b.tipo && (modo.t || modo.m) === (b.t || b.m)) ? 'on' : ''}">${b.t ? `<img src="${foto[b.t]}" alt="">` : `<svg viewBox="0 0 40 40">${ICO[b.m || b.tipo]}</svg>`}<kbd>${b.k.toUpperCase()}</kbd><em>${b.curto || b.nome}</em><u></u></button>`).join('');
     const d = p && T[p.t];
-    $('info').innerHTML = modo ? `<div><h2>${{ poe: 'Escolha o lugar', ataca: 'Atacar onde?', magia: modo.m === 'queimada' ? 'Queimar onde?' : 'Para que lado?' }[modo.k]}</h2><p>${grosso ? 'Toque no mapa.' : 'Clique no mapa. Botão direito cancela.'}</p>${grosso ? '<button data-x="1">Cancelar</button>' : ''}</div>` : !p ? `<div><h2>Nada selecionado</h2><p>${grosso ? 'Toque em uma unidade ou construção sua.' : 'Clique em uma unidade ou arraste uma caixa.'}</p></div>`
+    $('info').innerHTML = modo ? `<div><h2>${{ item: 'Soltar onde?', poe: 'Escolha o lugar', ataca: 'Atacar onde?', magia: modo.m === 'queimada' ? 'Queimar onde?' : 'Para que lado?' }[modo.k]}</h2><p>${grosso ? 'Toque no mapa.' : 'Clique no mapa. Botão direito cancela.'}</p>${grosso ? '<button data-x="1">Cancelar</button>' : ''}</div>` : !p ? `<div><h2>Nada selecionado</h2><p>${grosso ? 'Toque em uma unidade ou construção sua.' : 'Clique em uma unidade ou arraste uma caixa.'}</p></div>`
       : v.length > 1 ? `<div class="grupo">${v.slice(0, 40).map(e => `<button data-s="${e.id}" aria-label="${T[e.t].nome}"><img src="${foto[e.t]}" alt="">${barra('', 'h' + e.id)}</button>`).join('')}</div>`
       : `<img src="${foto[p.t]}" alt=""><div style="flex:1"><h2>${d.nome}${p.nivel ? ', nível ' + p.nivel : ''}</h2>${d.no ? '' : barra('', 'h' + p.id)}${d.heroi ? barra('mana', 'm') + barra('xp', 'x') : ''}<p data-n></p>${d.pred && p.prog < 1 ? barra('obra', 'o') : p.fila?.length && p.time === 0 ? `<div class="fila">${p.fila.map((f, i) => `<button data-f="${i}" title="Cancelar" aria-label="Cancelar ${T[f].nome}"><img src="${foto[f]}" alt=""></button>`).join('')}</div>${barra('obra', 'f')}` : `<p class="desc">${d.base && p.time === 1 ? 'O coração inimigo. Destrua para vencer.' : d.desc}</p>`}</div>`;
   }
   const L = (i, q) => { const b = $('info').querySelector(`[data-b="${i}"]`); if (b) b.style.width = Math.max(0, Math.min(1, q)) * 100 + '%'; }; for (const e of v) L('h' + e.id, e.hp / e.max);
-  if (p) { L('m', p.mana / p.manaMax); L('x', p.nivel >= NIVEL_MAX ? 1 : p.xp / xpNivel(p.nivel)); L('o', p.prog); L('f', p.tp); const d = T[p.t], n = $('info').querySelector('[data-n]'), tx = d.no ? `Restam ${p.qtd} de ${d.no}` : `Vida ${Math.ceil(p.hp)}/${p.max}` + (p.mana != null ? `, mana ${p.mana | 0}` : '') + (d.dano ? `, dano ${d.dano + (p.bonus || 0)}` : '') + (p.vida != null ? `, apaga em ${Math.ceil(p.vida)} s` : '') + (p.carga ? `, leva ${p.carga} de ${p.ult}` : ''); if (n && n.textContent !== tx) n.textContent = tx; }
+  if (p) { L('m', p.mana / p.manaMax); L('x', p.nivel >= NIVEL_MAX ? 1 : p.xp / xpNivel(p.nivel)); L('o', p.prog); L('f', p.tp); const d = T[p.t], n = $('info').querySelector('[data-n]'), tx = d.no ? `Restam ${p.qtd} de ${d.no}` : `Vida ${Math.ceil(p.hp)}/${p.max}` + (p.mana != null ? `, mana ${p.mana | 0}` : '') + (d.dano ? `, dano ${d.dano + (p.bonus || 0) + sim.soma(p, 'dano')}` : '') + (p.vida != null ? `, apaga em ${Math.ceil(p.vida)} s` : '') + (p.carga ? `, leva ${p.carga} de ${p.ult}` : ''); if (n && n.textContent !== tx) n.textContent = tx; }
   const h = sim.pega(sim.heroi); [...$('cmd').children].forEach((el, i) => { const b = botoes[i]; let nao = false, f = 0; if (b.custo) nao = sim.seiva < b.custo[0] || sim.madeira < b.custo[1]; if (b.m && h) { f = h.esp[b.m] / M[b.m].espera; nao = h.mana < b.mana || h.nivel < b.nivel; } el.classList.toggle('nao', nao); el.lastChild.style.height = f * 100 + '%'; });
   $('r-seiva').textContent = sim.seiva; $('r-madeira').textContent = sim.madeira; const q = sim.pop(); $('r-pop').textContent = q.usa + '/' + q.teto; const s = sim.briga ? sim.tick * DT | 0 : Math.max(0, Math.ceil(sim.tOnda)); $('r-onda').textContent = (sim.briga ? '' : `Onda ${sim.onda + 1} em `) + `${s / 60 | 0}:${String(s % 60).padStart(2, '0')}`; $('r-onda').classList.toggle('perto', !sim.briga && s <= 15);
-  const ob = conta(e => T[e.t].obreiro && e.o.k === 'livre'); $('b-obreiro').hidden = !ob; $('b-obreiro').textContent = ob + (ob > 1 ? ' parados' : ' parado');
+  mochila(); const ob = conta(e => T[e.t].obreiro && e.o.k === 'livre'); $('b-obreiro').hidden = !ob; $('b-obreiro').textContent = ob + (ob > 1 ? ' parados' : ' parado');
   const hk = h ? 'v' : Math.ceil(sim.revive); if ($('b-heroi').dataset.k !== '' + hk) { $('b-heroi').dataset.k = hk; $('b-heroi').innerHTML = `<img src="${foto[F().heroi]}" alt="${nomeH()}">${h ? '' : `<b>${hk}</b>`}`; }
   let m = 0; while (feitas[m] || METAS[m][0]()) { feitas[m] = 1; m++; } const tx = METAS[m][1](); if ($('meta').dataset.t !== tx) { $('meta').dataset.t = tx; $('meta').innerHTML = tx; }
 }
 $('cmd').addEventListener('click', e => { const b = e.target.closest('button'); if (b && !pausado) aciona(botoes[b.dataset.i]); });
-$('cmd').addEventListener('pointerover', e => { const el = e.target.closest('button'); $('dica')?.remove(); if (!el || grosso) return; const b = botoes[el.dataset.i], d = document.createElement('div'); d.id = 'dica'; d.innerHTML = `<b>${b.nome}</b>${b.desc}<br><span>${[b.custo?.[0] && b.custo[0] + ' seiva', b.custo?.[1] && b.custo[1] + ' madeira', b.pop && b.pop + ' de população', b.mana && b.mana + ' de mana', b.nivel > 1 && 'nível ' + b.nivel].filter(Boolean).join(', ')}</span>`; document.body.append(d); });
+const dica = b => { $('dica')?.remove(); if (!b || grosso) return; const d = document.createElement('div'); d.id = 'dica'; d.innerHTML = `<b>${b.nome}</b>${b.desc}<br><span>${[b.custo?.[0] && b.custo[0] + ' seiva', b.custo?.[1] && b.custo[1] + ' madeira', b.pop && b.pop + ' de população', b.mana && b.mana + ' de mana', b.nivel > 1 && 'nível ' + b.nivel].filter(Boolean).join(', ')}</span>`; document.body.append(d); };
+$('cmd').addEventListener('pointerover', e => dica(botoes[e.target.closest('button')?.dataset.i]));
+// ---------- Mochila do herói ----------
+let largando = false, chaveI = '';
+const doHeroi = () => sim.pega(sim.heroi)?.itens || sim.morto?.itens || [];
+function usaItem(i) { const it = doHeroi()[i]; if (!it) { largando = false; return mochila(); } if (largando) { largando = false; sim.ordem({ k: 'larga', i }); som('ordem'); } else if (ITENS[it.t].mira && sim.pega(sim.heroi)) modo = { k: 'item', i, t: it.t }; else sim.ordem({ k: 'item', i }); painel(true); }
+function mochila() {
+  const l = doHeroi(), k = l.map(i => i.t).join() + largando; if (k !== chaveI) { chaveI = k; $('dica')?.remove(); $('itens').innerHTML = Array.from({ length: MOCHILA }, (_, i) => l[i] ? `<button data-i="${i}" class="${largando ? 'larga' : ''}" aria-label="${largando ? 'Largar ' : ''}${ITENS[l[i].t].nome}"><img src="${foto[l[i].t]}" alt=""><kbd>${'ZXCV'[i]}</kbd><u></u></button>` : '<span></span>').join('') + (l.length ? `<button data-l="1" aria-pressed="${largando}">${largando ? 'Cancelar' : 'Largar'}</button>` : ''); }
+  l.forEach((it, i) => { const u = $('itens').children[i]?.querySelector('u'); if (u) u.style.height = (it.esp > 0 ? it.esp / ITENS[it.t].espera * 100 : 0) + '%'; });
+}
+$('itens').addEventListener('click', e => { const b = e.target.closest('button'); if (!b || pausado) return; if (b.dataset.l) { largando = !largando; mochila(); } else usaItem(+b.dataset.i); });
+$('itens').addEventListener('pointerover', e => { const i = e.target.closest('button')?.dataset.i; dica(i != null && doHeroi()[i] ? ITENS[doHeroi()[i].t] : null); }); $('itens').addEventListener('pointerleave', () => dica());
 $('cmd').addEventListener('pointerleave', () => $('dica')?.remove());
 $('info').addEventListener('click', e => { const b = e.target.closest('button'); if (!b || pausado) return; if (b.dataset.x) { modo = null; painel(true); } if (b.dataset.s) escolhe([+b.dataset.s]); if (b.dataset.f) { sim.ordem({ k: 'cancela', ids: [sel[0]], i: +b.dataset.f }); painel(true); } });
 $('b-obreiro').onclick = obreiroParado; $('b-heroi').onclick = () => { const h = sim.pega(sim.heroi); if (h) { escolhe([h.id]); vaiPara(h); } }; $('b-tropa').onclick = () => escolhe(sim.ents.filter(e => e.time === 0 && T[e.t].vel && !T[e.t].obreiro).map(e => e.id));
@@ -145,6 +157,7 @@ function minimapa() {
   const k = 2; mc.imageSmoothingEnabled = false; mc.drawImage(fundo, 0, 0, 192, 192); for (let i = 0; i < N * N; i++) { nd.data[i * 4] = 12; nd.data[i * 4 + 1] = nd.data[i * 4 + 2] = 38; nd.data[i * 4 + 3] = sim.vis[i] ? 0 : sim.visto[i] ? 120 : 255; } nc.putImageData(nd, 0, 0); mc.drawImage(nevC, 0, 0, 192, 192);
   for (const e of sim.ents) { if (!cena.visivel(sim, e)) continue; const d = T[e.t], s = d.pred ? d.r * 3.4 : d.no ? 5 : d.heroi ? 8 : 5; mc.fillStyle = d.no === 'seiva' ? '#ffe08a' : d.no ? '#d9a066' : ['#fff', '#ff4a2e', '#ffa53a'][e.time]; if (d.heroi) mc.fillStyle = '#ffc83a'; mc.fillRect(e.x * k - s / 2, e.z * k - s / 2, s, s); }
   const B = sim.fac === 'mata' ? FENDA : BASE; if (!sim.visto[B.z * N + B.x]) { mc.strokeStyle = '#ff4a2e'; mc.lineWidth = 2; mc.beginPath(); mc.arc(B.x * k, B.z * k, 7, 0, 7); mc.stroke(); }
+  for (const c of sim.chao) if (sim.vis[Math.floor(c.z) * N + Math.floor(c.x)]) { mc.fillStyle = '#ffe08a'; mc.beginPath(); mc.arc(c.x * k, c.z * k, 4, 0, 7); mc.fill(); }
   if (ping && ping.t > 0) { mc.strokeStyle = '#ff4a2e'; mc.lineWidth = 3; mc.beginPath(); mc.arc(ping.x * k, ping.z * k, 5 + (ping.t * 14 % 14), 0, 7); mc.stroke(); ping.t -= .15; }
   mc.strokeStyle = '#fff'; mc.lineWidth = 1.5; mc.beginPath(); [[0, 0], [cena.w, 0], [cena.w, cena.h], [0, cena.h]].forEach(([x, y]) => { const p = cena.chao(x, y + cena.oy); mc.lineTo(p.x * k, p.z * k); }); mc.closePath(); mc.stroke();
 }
@@ -163,7 +176,7 @@ function eventos() {
     const v = e.x == null || sim.vis[Math.floor(e.z) * N + Math.floor(e.x)]; if (v) cena.evento(e); const perto = e.x == null || Math.hypot(e.x - cena.alvo.x, e.z - cena.alvo.z) < 24;
     if (e.k === 'aviso') { aviso(e.txt); som('nao'); } if (e.k === 'texto' && v) textos.push({ ...e, t: 1.1 }); if (e.k === 'golpe' && !e.colhe) { const u = sim.pega(e.id); if (u && sim.vis[Math.floor(u.z) * N + Math.floor(u.x)] && Math.hypot(u.x - cena.alvo.x, u.z - cena.alvo.z) < 20) som(e.longe ? 'tiro' : 'golpe'); }
     if (e.k === 'dano' && e.time === 0 && !perto && performance.now() - alertaT > 9000) { alertaT = performance.now(); ping = { x: e.x, z: e.z, t: 5 }; aviso('Estamos sendo atacados!'); som('onda'); }
-    if (e.k === 'onda') { aviso(`Onda ${e.n}: ${e.q} invasores a caminho`, 3200); som('onda'); } if (e.time === 1 && ['pronto', 'nasce', 'nivel', 'volta'].includes(e.k)) continue; if (e.k === 'pronto') { aviso('Pronto: ' + T[e.t].nome, 1500); som('pronto'); } if (e.k === 'nasce') som('sel'); if (e.k === 'nivel') { aviso(nomeH() + ' no nível ' + e.n + (e.n === 3 ? `: ${M[T[F().heroi].magias[2]].nome} liberado` : '')); som('nivel'); } if (e.k === 'magia' && v) som(e.m); if (e.k === 'furia') { aviso('A base inimiga reage!'); som('onda'); }
+    if (e.k === 'onda') { aviso(`Onda ${e.n}: ${e.q} invasores a caminho`, 3200); som('onda'); } if (e.time === 1 && ['pronto', 'nasce', 'nivel', 'volta', 'pegou', 'item'].includes(e.k)) continue; if (e.k === 'pegou') { aviso(ITENS[e.t].nome + ': ' + ITENS[e.t].desc, 2600); som('pronto'); } if (e.k === 'achado' && v) aviso('Um item caiu no chão. Leve o herói até ele.', 2600); if (e.k === 'item') { som({ foguete: 'cai', berrante: 'onda' }[e.t] || 'folego'); if (e.t === 'muiraquita') aviso('O muiraquitã quebrou e salvou ' + nomeH()); } if (e.k === 'pronto') { aviso('Pronto: ' + T[e.t].nome, 1500); som('pronto'); } if (e.k === 'nasce') som('sel'); if (e.k === 'nivel') { aviso(nomeH() + ' no nível ' + e.n + (e.n === 3 ? `: ${M[T[F().heroi].magias[2]].nome} liberado` : '')); som('nivel'); } if (e.k === 'magia' && v) som(e.m); if (e.k === 'furia') { aviso('A base inimiga reage!'); som('onda'); }
     if (e.k === 'morre' && T[e.t].heroi) { aviso(e.time ? 'Herói rival derrotado: ' + T[e.t].nome : `${nomeH()} caiu e volta na base em ${Math.ceil(sim.revive)} s`, 3500); som('cai'); } if (e.k === 'morre' && T[e.t].pred && v) som('cai'); if (e.k === 'volta') { aviso(nomeH() + ' voltou'); som('nivel'); }
     if (e.k === 'fim') setTimeout(() => fim(e.v), 1800);
   } sim.eventos.length = 0;
@@ -171,7 +184,7 @@ function eventos() {
 
 // ---------- Partida ----------
 const guarda = () => { try { if (jogando && !sim.fim) localStorage.setItem(CHAVE, JSON.stringify({ s: sim.salva(), feitas })); } catch {} }, esquece = () => { try { localStorage.removeItem(CHAVE); } catch {} };
-function mostra(j) { jogando = j; document.body.classList.toggle('jogo', j); $('abre').hidden = j; for (const i of ['topo', 'painel', 'meta', 'b-heroi', 'b-tropa']) $(i).hidden = !j; mede(); }
+function mostra(j) { jogando = j; document.body.classList.toggle('jogo', j); $('abre').hidden = j; for (const i of ['topo', 'painel', 'meta', 'b-heroi', 'b-tropa', 'itens']) $(i).hidden = !j; mede(); }
 const qualModo = () => document.querySelector('[name=modo]:checked').value, faccao = () => document.querySelector('[name=fac]:checked').value, veste = () => document.body.dataset.fac = sim.fac;
 const LEMA = { mata: 'A cinza abriu uma fenda do outro lado do rio. Junte seiva, desperte os guardiões e leve o Curupira até lá.', cinza: 'A mata quer apagar a sua fenda. Acenda os fornos, espalhe fagulhas e leve a Cabra-cabriola até a árvore-mãe.' };
 for (const f in FAC) { document.querySelector(`#f-${f} img`).src = foto[FAC[f].heroi]; }
@@ -183,9 +196,15 @@ const liga = () => { try { ac ??= new AudioContext(); ac.resume(); } catch {} };
 $('jogar').onclick = () => { liga(); comeca(); aviso(sim.briga ? `Destrua a base da ${FAC[F().rival].nome} antes que ela destrua a sua` : 'A primeira onda chega em ' + sim.tOnda + ' segundos', 3500); }; let salvo = null; $('continuar').onclick = () => { liga(); comeca(salvo); };
 function fim(v) { const m = sim.tick * DT / 60 | 0; $('titulo').textContent = (v > 0) === (sim.fac === 'mata') ? 'A mata respira' : 'A mata virou cinza'; $('lema').textContent = `${v > 0 ? 'Vitória! Você derrubou a base inimiga' : 'Derrota. A sua base caiu'} em ${m} min${sim.briga ? '' : `, na onda ${sim.onda}`}, com ${sim.abates} inimigos derrotados.`; $('jogar').textContent = 'Jogar de novo'; $('continuar').hidden = true; $('dica')?.remove(); esquece(); mostra(false); }
 const mede = () => { const w = innerWidth, h = innerHeight; const r = tela.getBoundingClientRect(); cena.tamanho(r.width, r.height, r.top); dpr = Math.min(devicePixelRatio, 2); so.width = w * dpr; so.height = h * dpr; }; const ro = new ResizeObserver(mede); ro.observe(tela); addEventListener('resize', mede); mede();
+// ---------- Gráficos ----------
+let graf = 'auto', nivelAuto = grosso ? 1 : 2, tG = 0, nG = 0; try { graf = localStorage.getItem('mata-graficos') || 'auto'; } catch {}
+const aplicaG = () => cena.qualidade(graf === 'alto' ? 2 : graf === 'leve' ? 0 : nivelAuto); { const r = document.querySelector(`[name=graf][value=${graf}]`); if (r) r.checked = true; else graf = 'auto'; } aplicaG();
+$('graf').addEventListener('change', e => { graf = e.target.value; aplicaG(); try { localStorage.setItem('mata-graficos', graf); } catch {} });
+const ajustaG = dt => { if (graf !== 'auto' || document.hidden || !nivelAuto) return; tG += dt; nG++; if (tG > 4) { if (nG / tG < 28) { nivelAuto--; aplicaG(); } tG = nG = 0; } }; // baixa a qualidade se faltar fôlego
+for (const [k, t] of [['--pincel', TEX.pincel], ['--folha', TEX.folha]]) document.documentElement.style.setProperty(k, `url(${t.image.toDataURL('image/jpeg', .7)})`);
 let antes = performance.now(), tHud = 0, tSalva = 0;
 function quadro(t) {
-  requestAnimationFrame(quadro); const dt = Math.min(.1, (t - antes) / 1000); antes = t;
+  requestAnimationFrame(quadro); const dt = Math.min(.1, (t - antes) / 1000); antes = t; ajustaG(dt);
   if (jogando && !pausado) {
     acum += dt; let n = 0; while (acum >= DT && n++ < 4) { sim.passo(); acum -= DT; } if (acum > DT) acum = 0; eventos(); const v = cena.zoom * .95 * dt; let dx = tecla.has('arrowright') - tecla.has('arrowleft'), dz = tecla.has('arrowdown') - tecla.has('arrowup');
     if (rato.dentro && !arrasto && !grosso) { if (rato.x < 10) dx = -1; if (rato.x > innerWidth - 10) dx = 1; if (rato.y < 6) dz = -1; if (rato.y > innerHeight - 6) dz = 1; } if (dx || dz) { cena.alvo.x += dx * v; cena.alvo.z += dz * v; prende(); }

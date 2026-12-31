@@ -1,20 +1,27 @@
 // Modelos 3D originais montados com formas simples. Cada parte vira uma malha só.
 import * as THREE from 'three';
-const G = { b: new THREE.BoxGeometry(1, 1, 1).toNonIndexed(), s: new THREE.IcosahedronGeometry(1, 1), i: new THREE.IcosahedronGeometry(1, 0) }, cil = {};
+const G = { b: new THREE.BoxGeometry(1, 1, 1).toNonIndexed(), s: new THREE.IcosahedronGeometry(1, 2), f: new THREE.IcosahedronGeometry(1, 1), i: new THREE.IcosahedronGeometry(1, 0) }, cil = {};
 const b = (c, w, h, d, x, y, z, rx = 0, ry = 0, rz = 0) => ({ g: G.b, c, e: [w, h, d], p: [x, y, z], r: [rx, ry, rz] });
 const s = (c, w, h, d, x, y, z, rx = 0, ry = 0, rz = 0) => ({ g: G.s, c, e: [w, h, d], p: [x, y, z], r: [rx, ry, rz] });
 const pd = (c, w, h, d, x, y, z, rx = 0, ry = 0, rz = 0) => ({ g: G.i, c, e: [w, h, d], p: [x, y, z], r: [rx, ry, rz] });
 const c = (cor, rt, rb, h, x, y, z, rx = 0, ry = 0, rz = 0, n = 7) => { const k = [rt, rb, n].join(); cil[k] ??= new THREE.CylinderGeometry(rt, rb, 1, n).toNonIndexed(); return { g: cil[k], c: cor, e: [1, h, 1], p: [x, y, z], r: [rx, ry, rz] }; };
 const tor = (cor, R, t, x, y, z, rx = 0, ry = 0, arco = 6.2832) => { const k = 't' + [R, t, arco]; cil[k] ??= new THREE.TorusGeometry(R, t, 5, 14, arco).toNonIndexed(); return { g: cil[k], c: cor, e: [1, 1, 1], p: [x, y, z], r: [rx, ry, 0] }; };
-export function junta(ps) {
-  const pos = [], cor = [], nor = [], v = new THREE.Vector3(), m = new THREE.Matrix4(), q = new THREE.Quaternion(), C = new THREE.Color();
+// copa: esfera leve e irregular, para as árvores
+const f = (cor, w, h, d, x, y, z) => ({ g: G.f, c: cor, e: [w, h, d], p: [x, y, z], r: [0, x * 3 + z, 0], amassa: .16 });
+// alto = altura do modelo: escurece e esfria embaixo, clareia em cima, para o olho ir ao rosto
+export function junta(ps, alto = 0, base = 0) {
+  const pos = [], cor = [], nor = [], v = new THREE.Vector3(), n = new THREE.Vector3(), m = new THREE.Matrix4(), nm = new THREE.Matrix3(), q = new THREE.Quaternion(), C = new THREE.Color(), D = new THREE.Color();
   for (const p of ps) {
-    m.compose(new THREE.Vector3(...p.p), q.setFromEuler(new THREE.Euler(...p.r, 'YXZ')), new THREE.Vector3(...p.e)); const [hex, luz = 1] = Array.isArray(p.c) ? p.c : [p.c]; C.set(hex); const a = p.g.attributes.position;
-    for (let i = 0; i < a.count; i += 3) { const f = .9 + ((i * 7.13 + p.p[0] * 31 + p.p[1] * 17) % 1 + 1) % 1 * .2; for (let j = 0; j < 3; j++) { v.fromBufferAttribute(a, i + j); const som = luz > 1 ? luz : f * (.8 + .22 * (v.y + .5)); v.applyMatrix4(m); pos.push(v.x, v.y, v.z); nor.push(0, 1, 0); cor.push(C.r * som, C.g * som, C.b * som); } }
+    m.compose(new THREE.Vector3(...p.p), q.setFromEuler(new THREE.Euler(...p.r, 'YXZ')), new THREE.Vector3(...p.e)); nm.getNormalMatrix(m); const [hex, luz = 1] = Array.isArray(p.c) ? p.c : [p.c], a = p.g.attributes.position, b = p.g.attributes.normal;
+    for (let i = 0; i < a.count; i++) {
+      v.fromBufferAttribute(a, i); if (p.amassa) v.multiplyScalar(1 + Math.sin(v.x * 7.1 + p.p[0] * 5) * Math.sin(v.y * 6.3 + p.p[1]) * Math.sin(v.z * 7.7 + p.p[2] * 4) * p.amassa * 2); const local = v.y; v.applyMatrix4(m); n.fromBufferAttribute(b, i).applyMatrix3(nm).normalize(); pos.push(v.x, v.y, v.z); nor.push(n.x, n.y, n.z); C.set(hex);
+      if (luz > 1) C.multiplyScalar(luz); else { C.multiplyScalar(.86 + .2 * Math.max(-1, Math.min(1, local))); if (alto) { const k = Math.max(0, Math.min(1, (v.y + base) / alto)), l = C.r * .3 + C.g * .55 + C.b * .15; C.lerp(D.setRGB(l * .8, l * .92, l * 1.2), .42 * (1 - k)); C.multiplyScalar(.5 + .74 * k); } }
+      cor.push(C.r, C.g, C.b);
+    }
   }
-  const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('normal', new THREE.Float32BufferAttribute(nor, 3)); g.setAttribute('color', new THREE.Float32BufferAttribute(cor, 3)); g.computeVertexNormals(); return g;
+  const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('normal', new THREE.Float32BufferAttribute(nor, 3)); g.setAttribute('color', new THREE.Float32BufferAttribute(cor, 3)); return g;
 }
-const CASCA = '#7a4a2c', CASCA2 = '#5b3420', FOLHA = '#4f9e3a', FOLHA2 = '#2f7a3b', IPE = '#ffc83a', CREME = '#f3dfb4', URUCUM = '#d8402a', PRETO = '#1d1715', CINZA = '#3b3540', CARV = '#2a262e', BRASA = ['#ff5a26', 1.6], BRASA2 = ['#ffb545', 1.5], SEIVA = ['#ffc52e', 1.25], AGUA = ['#6fe3e0', 1.3];
+const CASCA = '#7a4a2c', CASCA2 = '#5b3420', FOLHA = '#4f9e3a', FOLHA2 = '#2f7a3b', IPE = '#ffc83a', CREME = '#f3dfb4', URUCUM = '#d8402a', PRETO = '#241c22', CINZA = '#3b3540', CARV = '#2a262e', BRASA = ['#ff5a26', 1.9], BRASA2 = ['#ffb545', 1.5], SEIVA = ['#ffc52e', 1.25], AGUA = ['#6fe3e0', 1.8];
 const olhos = (cor, x, y, z, r = .06) => [s(cor, r, r, r, -x, y, z), s(cor, r, r, r, x, y, z)];
 const anel = (n, f) => Array.from({ length: n }, (_, i) => f(i / n * Math.PI * 2, i)).flat();
 // corpo + pernas [x,y] + braço direito (pivô) ; q = quadrúpede
@@ -41,10 +48,25 @@ export const MODELOS = {
   fonte: { corpo: [...anel(6, a => pd('#8b9088', .4, .3, .34, Math.sin(a) * .85, .12, Math.cos(a) * .85, 0, a)), c(SEIVA, .75, .75, .16, 0, .14, 0, 0, 0, 0, 9), pd(SEIVA, .22, .75, .22, 0, .75, 0), pd(SEIVA, .15, .5, .15, .32, .45, .1, 0, 0, -.4), pd(SEIVA, .15, .48, .15, -.28, .45, -.12, 0, 0, .4)] },
   tronco: { corpo: [c('#94663f', .36, .4, 2, -.25, .36, -.2, 0, .3, Math.PI / 2), c(CREME, .3, .3, 2.03, -.25, .36, -.2, 0, .3, Math.PI / 2), c('#83562f', .32, .36, 1.7, .2, .32, .55, 0, -.2, Math.PI / 2), c(CREME, .26, .26, 1.73, .2, .32, .55, 0, -.2, Math.PI / 2), c('#94663f', .28, .3, 1.6, 0, .88, .15, 0, .1, Math.PI / 2), s(FOLHA, .3, .12, .3, .3, 1.16, .1), s(URUCUM, .12, .08, .12, -.4, .74, .5)] },
 };
+const raizes = (cor, r) => anel(5, a => c(cor, .05, .15, .8, Math.sin(a) * r, .16, Math.cos(a) * r, -1.05, a, 0, 5));
 export const ARVORES = [
-  [c('#6b4a33', .2, .36, 2.4, 0, 1.2, 0, 0, 0, 0, 6), s('#2c7440', 1.35, .95, 1.35, 0, 2.7, 0), s('#3a8a45', 1.05, .8, 1.05, .35, 3.45, .2), s('#4b9c48', .7, .55, .7, -.2, 4.05, -.1)],
-  [c('#8a6a4c', .14, .24, 3.6, 0, 1.8, 0, 0, 0, .06, 6), ...anel(7, a => [b('#3f8f42', .34, .07, 1.3, Math.sin(a) * .6, 3.7, Math.cos(a) * .6, .2, a, 0), b('#2f7a3b', .26, .06, .9, Math.sin(a) * 1.5, 3.3, Math.cos(a) * 1.5, .75, a, 0)]), s('#c4553a', .16, .16, .16, .16, 3.5, .14)],
-  [c('#5f4634', .2, .34, 2.1, 0, 1, 0, 0, 0, 0, 6), s('#e6ad2c', 1.2, .85, 1.2, 0, 2.6, 0), s('#ffc83a', .85, .65, .85, .3, 3.25, .1), s('#ffd766', .5, .4, .5, -.3, 3.6, -.1)],
+  [c('#6a5146', .2, .4, 2.4, 0, 1.2, 0, 0, 0, .05, 7), ...raizes('#5c463e', .45), c('#6a5146', .08, .14, 1.2, .45, 2.1, 0, 0, 0, -.8, 5), f('#24594a', 1.45, .85, 1.4, 0, 2.6, 0), f('#2c6a4a', 1, .7, 1, .75, 3, .5), f('#2b6448', .95, .7, .95, -.75, 3.05, .2), f('#3f8450', 1.05, .75, 1, .05, 3.6, -.1), f('#5c9c52', .62, .46, .6, .2, 4.15, .1)],
+  [c('#84705e', .13, .26, 3.7, 0, 1.85, 0, 0, 0, .07, 7), ...raizes('#6d5b4e', .32), ...anel(8, (a, i) => [b(i % 2 ? '#3c7d50' : '#2f6d4c', .3, .06, 1.25, Math.sin(a) * .6, 3.78, Math.cos(a) * .6, .12, a, 0), b(i % 2 ? '#2d6549' : '#245944', .24, .05, .95, Math.sin(a) * 1.5, 3.38, Math.cos(a) * 1.5, .8, a, 0)]), s('#c4553a', .15, .15, .15, .16, 3.5, .14), s('#c4553a', .13, .13, .13, -.12, 3.46, .16)],
+  [c('#54423f', .18, .36, 2.2, 0, 1.05, 0, 0, 0, -.06, 7), ...raizes('#4a3a3a', .4), c('#54423f', .07, .12, 1.1, -.4, 1.9, 0, 0, 0, .8, 5), f('#b57a24', 1.2, .75, 1.2, 0, 2.55, 0), f('#d9982c', .85, .6, .85, .55, 2.95, .35), f('#e0a634', .8, .6, .8, -.5, 3.05, 0), f('#f5c550', .6, .45, .6, .05, 3.5, .1)],
 ];
-export const TUFO = [pd('#4c9a44', .07, .34, .05, 0, .15, 0, .2), pd('#5fae4a', .06, .28, .05, .12, .12, .05, 0, 0, -.5), pd('#3c8740', .06, .28, .05, -.12, .12, 0, 0, 0, .5)];
+// Itens dos heróis, também usados como ícones.
+const COURO = '#8a5232', cordao = (y, r = .26) => tor('#d9b878', r, .025, 0, y, 0);
+export const ITENS_M = {
+  figa: { corpo: [cordao(1.02, .2), c('#7a4a2c', .13, .17, .3, 0, .2, 0), b('#96603a', .4, .34, .3, 0, .5, 0), ...[-.14, -.02, .1].map(x => b('#a86f45', .1, .18, .14, x, .64, .14)), s('#c98d54', .08, .13, .08, .02, .74, .16), b(IPE, .3, .05, .3, 0, .33, 0)] },
+  alpargata: { corpo: [s('#c9a56a', .24, .06, .52, 0, .3, 0), s(COURO, .23, .16, .26, 0, .38, .24), b(URUCUM, .44, .05, .08, 0, .5, .1, -.3), tor(COURO, .2, .035, 0, .42, -.26, 1.2), s(IPE, .06, .06, .06, 0, .56, .22), pd('#f3dfb4', .05, .2, .12, .28, .5, -.3, 0, 0, -.6), pd('#f3dfb4', .05, .2, .12, -.28, .5, -.3, 0, 0, .6)] },
+  patua: { corpo: [cordao(.98, .24), b(COURO, .5, .5, .16, 0, .46, 0), b('#6e3f27', .52, .16, .19, 0, .66, 0), b(URUCUM, .24, .24, .2, 0, .4, .01, 0, 0, .785), s(IPE, .07, .07, .06, 0, .4, .12), ...[-.16, 0, .16].map(x => c('#d9b878', .03, .02, .2, x, .12, 0))] },
+  gibao: { corpo: [c(COURO, .32, .4, .7, 0, .5, 0, 0, 0, 0, 9), s('#a5683c', .16, .12, .16, -.36, .78, 0), s('#a5683c', .16, .12, .16, .36, .78, 0), b('#5b3420', .06, .66, .05, 0, .5, .36), ...[.3, .5, .7].map(y => s(IPE, .04, .04, .04, .08, y, .37)), b('#d9b878', .5, .05, .06, 0, .2, .36), tor('#5b3420', .2, .05, 0, .86, 0, 1.57)] },
+  cuia: { corpo: [s('#9a6238', .44, .3, .44, 0, .34, 0), c('#c98d54', .43, .4, .08, 0, .54, 0, 0, 0, 0, 12), c(AGUA, .37, .37, .05, 0, .58, 0, 0, 0, 0, 12), pd(AGUA, .06, .13, .06, 0, .9, 0), ...anel(6, a => pd('#5b3420', .05, .1, .05, Math.sin(a) * .42, .34, Math.cos(a) * .42))] },
+  berrante: { corpo: [...[0, 1, 2, 3, 4, 5].map(i => c(i % 2 ? '#d8c9a4' : '#b99a6a', .07 + i * .035, .05 + i * .035, .24, -.4 + i * .17, .3 + (i - 2) ** 2 * .035 + i * .03, 0, 0, 0, -1.35 + i * .13, 8)), tor(COURO, .24, .03, .1, .72, 0), c('#4a2f22', .27, .24, .06, .58, .82, 0, 0, 0, -.62, 9)] },
+  muiraquita: { corpo: [cordao(1.06, .18), s('#2f9a6c', .28, .34, .14, 0, .46, 0), s('#46b884', .2, .16, .13, 0, .8, .02), ...olhos(IPE, .11, .9, .08, .06), ...[-1, 1].flatMap(l => [s('#2f9a6c', .12, .07, .08, l * .28, .28, .04, 0, 0, l * .7), s('#2f9a6c', .11, .06, .07, l * .28, .62, .04, 0, 0, -l * .6)]), pd(['#8dffc8', 1.4], .09, .12, .06, 0, .48, .12)] },
+  garrafada: { corpo: [c('#6e4a24', .24, .26, .56, 0, .32, 0, 0, 0, 0, 9), c(['#e08a2e', 1.3], .245, .262, .3, 0, .24, 0, 0, 0, 0, 9), s('#6e4a24', .24, .12, .24, 0, .6, 0), c('#6e4a24', .08, .11, .26, 0, .78, 0), c('#c9a56a', .09, .08, .12, 0, .95, 0), b('#f3dfb4', .3, .2, .06, 0, .36, .24), b(FOLHA, .16, .1, .07, 0, .36, .25, 0, 0, .5)] },
+  cafe: { corpo: [c('#c8443a', .27, .24, .5, 0, .3, 0, 0, 0, 0, 11), c('#efe2c4', .285, .28, .05, 0, .55, 0, 0, 0, 0, 11), c('#3a2318', .24, .24, .04, 0, .57, 0, 0, 0, 0, 11), tor('#efe2c4', .13, .035, .32, .32, 0), pd('#d8cfc0', .05, .16, .05, -.06, .82, 0), pd('#d8cfc0', .04, .14, .04, .08, .96, 0)] },
+  foguete: { corpo: [c('#d9b878', .02, .02, 1.1, .08, .44, 0, 0, 0, -.25, 5), c(URUCUM, .11, .11, .44, .02, .72, .06, 0, 0, -.25, 8), c(IPE, .115, .115, .07, .02, .72, .06, 0, 0, -.25, 8), c(IPE, .01, .13, .22, .1, 1.03, .06, 0, 0, -.25, 8), pd(BRASA2, .07, .12, .07, -.06, .42, .06)] },
+};
+export const TUFO = [pd('#4f7f45', .07, .34, .05, 0, .15, 0, .2), pd('#7c9a4c', .06, .28, .05, .12, .12, .05, 0, 0, -.5), pd('#3a6a44', .06, .28, .05, -.12, .12, 0, 0, 0, .5)];
 export const PEDRA = [pd('#8b9088', .3, .22, .26, 0, .1, 0), pd('#a0a59a', .18, .14, .16, .28, .06, .1)];

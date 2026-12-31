@@ -42,6 +42,21 @@ export const M = {
   rescaldo: { nome: 'Rescaldo', curto: 'Rescaldo', desc: 'Levanta fagulhas da cinza por 25 s. Não gastam população.', mana: 50, espera: 20, raio: 3, nivel: 1 },
   queimada: { nome: 'Queimada', curto: 'Queimada', desc: 'Incendeia uma área por 7 s. Fere inimigos e construções.', mana: 75, espera: 28, raio: 4, longe: 10, nivel: 3, mira: 1 },
 };
+// Itens dos heróis. Os campos dano, vel, mana e couro somam enquanto o item está na mochila; uso = ativado.
+export const ITENS = {
+  figa: { nome: 'Figa de guiné', desc: '+7 de dano.', dano: 7, custo: [140, 60] },
+  alpargata: { nome: 'Alpargata ligeira', desc: 'Anda 15% mais rápido.', vel: .15, custo: [110, 50] },
+  patua: { nome: 'Patuá', desc: '+130 de vida máxima.', vida: 130 },
+  gibao: { nome: 'Gibão de couro', desc: 'Recebe 15% menos dano.', couro: .15 },
+  cuia: { nome: 'Cuia de orvalho', desc: 'Recupera mana bem mais rápido.', mana: 1.6 },
+  berrante: { nome: 'Berrante', desc: 'Usar: a tropa em volta anda e bate 30% mais rápido por 8 s.', uso: 1, espera: 45, raio: 8 },
+  muiraquita: { nome: 'Muiraquitã', desc: 'Quebra no lugar do herói: evita uma morte e devolve 40% da vida.' },
+  garrafada: { nome: 'Garrafada', desc: 'Usar: cura 220 de vida. Acaba.', uso: 1, gasta: 1, custo: [60, 0] },
+  cafe: { nome: 'Café forte', desc: 'Usar: devolve 80 de mana. Acaba.', uso: 1, gasta: 1, custo: [50, 0] },
+  foguete: { nome: 'Foguete de vara', desc: 'Usar: explode onde você mirar e fere em volta. Acaba.', uso: 1, gasta: 1, mira: 1, raio: 3, longe: 10, fere: 100, custo: [60, 40] },
+};
+export const LOJA = ['garrafada', 'cafe', 'foguete', 'figa', 'alpargata'], MOCHILA = 4, PERTO_LOJA = 13;
+export const ACHADOS = { comum: ['foguete', 'cuia', 'alpargata', 'garrafada'], raro: ['patua', 'gibao', 'berrante', 'muiraquita', 'figa'] };
 // O que cada facção usa. Uma facção nova começa por aqui.
 export const FAC = {
   mata: { nome: 'Mata', rival: 'cinza', base: 'samauma', obreiro: 'semeador', heroi: 'curupira', predios: ['semente', 'roda', 'carranca'], tropa: ['cascudo', 'flecheira'], inicio: ['cascudo', 'cascudo'], guardas: ['cascudo', 'cascudo', 'flecheira', 'flecheira', 'flecheira', 'cascudo'], torres: 1, reage: ['cascudo', 'flecheira'], onda: n => [['cascudo', .7 + n * .42], ['flecheira', .3 + n * .38]] },

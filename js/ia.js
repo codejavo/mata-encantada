@@ -1,6 +1,6 @@
 // O rival inteligente. Joga só com sim.ordem(), as mesmas ordens e os mesmos preços do jogador.
 // Não ganha recurso extra. Da tropa adversária, só conta o que suas unidades já enxergaram.
-import { T, FAC, DANO, POP_MAX } from './dados.js';
+import { T, MOCHILA, FAC, DANO, POP_MAX } from './dados.js';
 import { PONTES, ponte, BICHOS, BASE, FENDA } from './mapa.js';
 const dist = (a, b) => Math.hypot(a.x - b.x, a.z - b.z), soma = (l, f) => l.reduce((a, e) => a + f(e), 0);
 const peso = (t, n = 1) => T[t].heroi ? 3 + n * 1.2 : T[t].pop || (T[t].dano ? 4 : 0), forca = e => e.vida != null ? .5 : peso(e.t, e.nivel) * (.4 + .6 * e.hp / e.max);
@@ -59,9 +59,17 @@ export function pensa(s, time, m, P) {
     if (k) manda({ k: 'treina', t: k, ids: [q.id] });
   }
 
+  // ---------- Mochila do herói ----------
+  let busca = null;
+  if (h && P.adapta) {
+    const tem = k => h.itens.some(i => i.t === k), compra = k => manda({ k: 'compra', t: k });
+    if (dist(h, base) < 12 && h.itens.length < MOCHILA && !guarda) { if (!tem('garrafada') && cx.seiva > 320) compra('garrafada'); else if (!tem('figa') && cx.seiva > 650 && cx.madeira > 200 && h.itens.length < 3) compra('figa'); else if (!tem('foguete') && cx.seiva > 800 && cx.madeira > 200 && h.itens.length < 3) compra('foguete'); }
+    if (h.itens.length < MOCHILA && !m.foge && !ameaca.length && m.fase !== 'marcha' && m.fase !== 'ataque') { busca = s.chao.find(c => !c.de && dist(c, h) < 14 && eu.some(u => dist(u, c) < T[u.t].visao)); if (busca && !(h.o.k === 'move' && dist(h.o, busca) < 1.5)) manda({ k: 'move', ids: [h.id], x: busca.x, z: busca.z }); }
+  }
+
   // ---------- Exército ----------
   if (h) { const perigo = vejo.some(e => T[e.t].dano && dist(e, h) < 10); if (P.recua && !m.foge && h.hp < h.max * .28 && perigo) { m.foge = 1; manda({ k: 'move', ids: [h.id], ...lar }); } else if (m.foge && h.hp > h.max * .6) m.foge = 0; } else m.foge = 0;
-  const ex = tropa.filter(u => !(m.foge && u === h)), total = soma(ex, forca), vai = (us, p, k = 'ataca') => { const ids = us.filter(u => dist(u, p) > 7 && (u.o.k === 'livre' ? !s.pega(u.alvo) : !(u.o.k === k && dist(u.o, p) < 9))).map(u => u.id); if (ids.length) manda({ k, ids, x: p.x, z: p.z }); };
+  const ex = tropa.filter(u => !((m.foge || busca) && u === h)), total = soma(ex, forca), vai = (us, p, k = 'ataca') => { const ids = us.filter(u => dist(u, p) > 7 && (u.o.k === 'livre' ? !s.pega(u.alvo) : !(u.o.k === k && dist(u.o, p) < 9))).map(u => u.id); if (ids.length) manda({ k, ids, x: p.x, z: p.z }); };
   if (!m.meta) m.meta = P.meta; m.grupo = m.grupo.filter(i => s.pega(i)); const grupo = ex.filter(u => m.grupo.includes(u.id)), emCasa = ex.filter(u => !m.grupo.includes(u.id));
   const meio = grupo.length ? { x: soma(grupo, u => u.x) / grupo.length, z: soma(grupo, u => u.z) / grupo.length } : base;
   if (ameaca.length) { // defende primeiro; quem está longe atacando só volta se o perigo for grande

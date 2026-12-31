@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <title>Mata encantada</title>
-<meta name="claude:search" content="Jogo de estratégia em tempo real (RTS) em 3D no navegador, com tema de folclore brasileiro. O jogador escolhe entre duas facções, a Mata do Curupira ou a Cinza da Cabra-cabriola, colhe recursos, constrói, treina tropas e destrói a base de um rival controlado pelo computador, que também monta economia, ou resiste a ondas de ataque. Visual low-poly colorido, com minimapa, névoa de guerra e ondas de inimigos. Em português.">
+<meta name="claude:search" content="Jogo de estratégia em tempo real (RTS) em 3D no navegador, com tema de folclore brasileiro. O jogador escolhe entre duas facções, a Mata do Curupira ou a Cinza da Cabra-cabriola, colhe recursos, constrói, treina tropas e destrói a base de um rival controlado pelo computador, que também monta economia, ou resiste a ondas de ataque. Visual de fantasia pintada à mão, heróis com itens, com minimapa, névoa de guerra e ondas de inimigos. Em português.">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Caprasimo&family=Figtree:wght@500;700;800&display=swap">
 <link rel="stylesheet" href="estilo.css">
@@ -27,6 +27,7 @@
 <p id="aviso" role="status"></p>
 <button id="b-heroi" hidden title="Ir ao herói (espaço)"></button>
 <button id="b-tropa" hidden>Toda a tropa</button>
+<div id="itens" hidden></div>
 
 <footer id="painel" hidden>
   <canvas id="mini" width="192" height="192" aria-label="Minimapa"></canvas>
@@ -51,13 +52,18 @@
       <label><input type="radio" name="dif" value="normal" id="d2" checked><span>Normal</span></label>
       <label><input type="radio" name="dif" value="dificil" id="d3"><span>Difícil</span></label>
     </fieldset>
+    <fieldset id="graf"><legend>Gráficos</legend>
+      <label><input type="radio" name="graf" value="auto" id="g1" checked><span>Automático</span></label>
+      <label><input type="radio" name="graf" value="alto" id="g2"><span>Alto</span></label>
+      <label><input type="radio" name="graf" value="leve" id="g3"><span>Leve</span></label>
+    </fieldset>
     <p class="acoes"><button id="jogar" disabled>Carregando…</button><button id="continuar" hidden>Continuar partida</button></p>
     <dl class="mouse">
       <dt>Selecionar</dt><dd>clique ou arraste uma caixa</dd>
       <dt>Mover, atacar, colher</dt><dd>botão direito</dd>
       <dt>Câmera</dt><dd>setas ou borda da tela, roda dá zoom</dd>
       <dt>Grupos</dt><dd>Ctrl+1 a 9 grava, 1 a 9 chama</dd>
-      <dt>Herói</dt><dd>espaço centraliza</dd>
+      <dt>Herói</dt><dd>espaço centraliza, Z X C V usam itens</dd>
     </dl>
     <dl class="toque">
       <dt>Selecionar</dt><dd>toque na unidade</dd>

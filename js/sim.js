@@ -1,24 +1,24 @@
 // Simulação pura: não conhece tela, som nem mouse. Passo fixo de 20 por segundo.
 // Tudo que o jogador faz entra por ordem(), o que facilita testes, replays e multiplayer.
-import { T, DANO, M, DIF, FAC, VIDA_RIVAL, NIVEL_RIVAL, xpNivel, NIVEL_MAX, POP_MAX } from './dados.js';
+import { T, DANO, M, ITENS, MOCHILA, PERTO_LOJA, LOJA, ACHADOS, DIF, FAC, VIDA_RIVAL, NIVEL_RIVAL, xpNivel, NIVEL_MAX, POP_MAX } from './dados.js';
 import { N, BASE, FENDA, NOS, BICHOS, terreno, sorte } from './mapa.js';
 import { pensa, memoria } from './ia.js';
 export const DT = 1 / 20;
 const dist = (a, b) => Math.hypot(a.x - b.x, a.z - b.z);
 const VIZ = [[1, 0, 10], [-1, 0, 10], [0, 1, 10], [0, -1, 10], [1, 1, 14], [1, -1, 14], [-1, 1, 14], [-1, -1, 14]];
 
-const GUARDA = ['dif', 'fac', 'tick', 'prox', 'ents', 'tiros', 'manadas', 'fogos', 'seiva', 'madeira', 'onda', 'tOnda', 'fim', 'revive', 'heroi', 'abates', 'morto', 'modo', 'riv', 'ia'];
+const GUARDA = ['dif', 'fac', 'tick', 'prox', 'ents', 'tiros', 'manadas', 'fogos', 'seiva', 'madeira', 'onda', 'tOnda', 'fim', 'revive', 'heroi', 'abates', 'morto', 'modo', 'riv', 'ia', 'chao'];
 // time 0 = jogador, 1 = rival, 2 = bichos, -1 = recursos
 export class Sim {
   constructor(dif = 'normal', salvo, fac = 'mata', modo = 'ondas') { // modo: 'rival' (inteligente) ou 'ondas'
     this.blk = new Uint8Array(N * N); this.campos = new Map(); this.eventos = [];
     this.visto = new Uint8Array(N * N); this.vis = new Uint8Array(N * N); this.ids = new Map();
     if (salvo) {
-      Object.assign(this, { fac: 'mata', fogos: [], modo: 'ondas', riv: { seiva: 0, madeira: 0, heroi: null, revive: 0 }, ia: memoria() }, salvo.s); this.rnd = sorte(salvo.rnd);
+      Object.assign(this, { fac: 'mata', chao: [], fogos: [], modo: 'ondas', riv: { seiva: 0, madeira: 0, heroi: null, revive: 0 }, ia: memoria() }, salvo.s); this.rnd = sorte(salvo.rnd);
       for (let i = 0; i < N * N; i++) this.visto[i] = +salvo.visto[i];
-      for (const e of this.ents) this.ids.set(e.id, e);
+      for (const e of this.ents) { this.ids.set(e.id, e); if (T[e.t].heroi) e.itens ??= []; }
     } else {
-      Object.assign(this, { dif, fac, modo, riv: { seiva: 200, madeira: 120, heroi: null, revive: 0 }, ia: memoria(), fogos: [], tick: 0, prox: 1, ents: [], tiros: [], manadas: [], seiva: 200, madeira: 120, onda: 0, tOnda: DIF[dif].primeira, fim: 0, revive: 0, heroi: null, abates: 0 });
+      Object.assign(this, { dif, fac, modo, riv: { seiva: 200, madeira: 120, heroi: null, revive: 0 }, ia: memoria(), chao: [], fogos: [], tick: 0, prox: 1, ents: [], tiros: [], manadas: [], seiva: 200, madeira: 120, onda: 0, tOnda: DIF[dif].primeira, fim: 0, revive: 0, heroi: null, abates: 0 });
       this.rnd = sorte(20260);
       const F = FAC[fac], R = FAC[F.rival], s = fac === 'mata' ? 1 : -1, b = s > 0 ? BASE : FENDA, c = s > 0 ? FENDA : BASE; // s aponta da base para o centro
       this.cria(F.base, 0, b.x, b.z); this.cria(R.base, 1, c.x, c.z, this.briga ? {} : { hp: VIDA_RIVAL, max: VIDA_RIVAL });
@@ -42,7 +42,7 @@ export class Sim {
     const d = T[t], e = { id: this.prox++, t, time, x, z, px: x, pz: z, g: time ? 0 : Math.PI, hp: d.hp || 1, max: d.hp || 1, cd: 0, o: { k: 'livre', x, z }, alvo: 0, st: 0, preso: 0, ...extra };
     if (d.no) e.qtd = d.qtd;
     if (d.pred) { e.prog ??= 1; e.fila = []; e.tp = 0; }
-    if (d.heroi) { Object.assign(e, { nivel: 1, xp: 0, mana: 80, manaMax: 100, esp: Object.fromEntries(d.magias.map(m => [m, 0])), bonus: 0, ...extra }); if (time === 0 || this.briga) this.conta(time).heroi = e.id; }
+    if (d.heroi) { Object.assign(e, { nivel: 1, xp: 0, mana: 80, manaMax: 100, esp: Object.fromEntries(d.magias.map(m => [m, 0])), bonus: 0, itens: [], ...extra }); if (time === 0 || this.briga) this.conta(time).heroi = e.id; }
     this.ents.push(e); this.ids.set(e.id, e); return e;
   }
   base(time) { return this.ents.find(e => e.time === time && T[e.t].base); }
@@ -102,7 +102,7 @@ export class Sim {
         if (!w) { u.preso += 1; u.w = null; return false; } u.w = w;
       }
     }
-    const dx = u.w.x - u.x, dz = u.w.z - u.z, l = Math.hypot(dx, dz) || 1, p = Math.min(l, T[u.t].vel * DT); this.empurra(u, dx / l * p, dz / l * p); u.g = Math.atan2(dx, dz); u.anda = 1;
+    const dx = u.w.x - u.x, dz = u.w.z - u.z, l = Math.hypot(dx, dz) || 1, p = Math.min(l, T[u.t].vel * DT * (1 + this.soma(u, 'vel') + (u.pressa > 0 ? .3 : 0))); this.empurra(u, dx / l * p, dz / l * p); u.g = Math.atan2(dx, dz); u.anda = 1;
     return false;
   }
   empurra(u, dx, dz) { if (!this.preso(u.x + dx, u.z + dz)) { u.x += dx; u.z += dz; } else if (!this.preso(u.x + dx, u.z)) u.x += dx; else if (!this.preso(u.x, u.z + dz)) u.z += dz; }
@@ -157,8 +157,36 @@ export class Sim {
       }
       case 'cancela': { const p = us[0]; if (p?.fila?.length) { const t = p.fila.splice(c.i ?? p.fila.length - 1, 1)[0]; if (!t) break; this.conta(time).seiva += T[t].custo[0]; this.conta(time).madeira += T[t].custo[1]; if (!c.i) p.tp = p.fila.length && c.i !== 0 ? p.tp : 0; } break; }
       case 'magia': return this.magia(c, this.pega(this.conta(time).heroi));
+      case 'item': case 'larga': case 'compra': return this.mochila(c, time);
     }
     return true;
+  }
+  // ---------- Itens ----------
+  soma(u, campo) { let s = 0; if (u.itens) for (const i of u.itens) s += ITENS[i.t][campo] || 0; return s; }
+  guarda(h, item) { h.itens.push(item); const v = ITENS[item.t].vida || 0; h.max += v; h.hp += v; this.ev('pegou', { t: item.t, x: h.x, z: h.z, time: h.time }); }
+  tira(h, i) { const [item] = h.itens.splice(i, 1), v = ITENS[item.t].vida || 0; h.max -= v; h.hp = Math.min(h.hp, h.max); return item; }
+  solta(item, x, z, de = 0) { const p = this.livrePerto(x, z); this.chao.push({ id: this.prox++, ...item, x: p.x, z: p.z, de }); } // de = herói que largou: só pega de novo se sair de perto
+  mochila({ k, i, t, x, z }, time) {
+    const h = this.pega(this.conta(time).heroi); if (!h) return this.avisa(time, 'O herói está fora de combate');
+    if (k === 'compra') {
+      const b = this.base(time); if (!LOJA.includes(t) || !b) return false;
+      if (dist(h, b) > PERTO_LOJA) return this.avisa(time, 'Traga o herói para perto da base'); if (h.itens.length >= MOCHILA) return this.avisa(time, 'Mochila cheia');
+      if (!this.paga(ITENS[t].custo, time)) return false; this.guarda(h, { t, esp: 0 }); return true;
+    }
+    const it = h.itens[i], d = it && ITENS[it.t]; if (!it) return false;
+    if (k === 'larga') { this.solta(this.tira(h, i), h.x, h.z, h.id); return true; }
+    if (!d.uso) return this.avisa(time, 'Age sozinho, basta carregar'); if (h.st > 0) return false; if (it.esp > 0) return this.avisa(time, 'Ainda recarregando');
+    if (it.t === 'garrafada') { if (h.hp >= h.max) return this.avisa(time, 'A vida já está cheia'); h.hp = Math.min(h.max, h.hp + 220); this.ev('cura', { x: h.x, z: h.z }); }
+    if (it.t === 'cafe') { if (h.mana >= h.manaMax) return this.avisa(time, 'A mana já está cheia'); h.mana = Math.min(h.manaMax, h.mana + 80); }
+    if (it.t === 'berrante') for (const u of this.ents) if (u.time === time && T[u.t].vel && dist(u, h) < d.raio) u.pressa = 8;
+    if (d.gasta) this.tira(h, i); else it.esp = d.espera;
+    if (it.t === 'foguete') { const l = Math.hypot(x - h.x, z - h.z) || 1, q = Math.min(l, d.longe); x = h.x + (x - h.x) / l * q; z = h.z + (z - h.z) / l * q; for (const e of [...this.ents]) if (e.hp > 0 && this.rivais(h, e) && dist(e, { x, z }) < d.raio + T[e.t].r) this.fere(e, d.fere * (T[e.t].pred ? .6 : 1), h); }
+    this.ev('item', { t: it.t, x: it.t === 'foguete' ? x : h.x, z: it.t === 'foguete' ? z : h.z, r: d.raio || 1.5, time }); return true;
+  }
+  recolhe() {
+    for (const time of [0, 1]) { const h = this.pega(this.conta(time).heroi); if (!h) continue;
+      for (const c of [...this.chao]) { const d = dist(c, h); if (c.de === h.id) { if (d > 2) c.de = 0; continue; } if (d > 1.3) continue; if (h.itens.length >= MOCHILA) { if (this.tick % 60 === 0) this.avisa(time, 'Mochila cheia'); continue; } this.chao.splice(this.chao.indexOf(c), 1); this.guarda(h, { t: c.t, esp: c.esp || 0 }); }
+    }
   }
   magia({ m, x, z }, h = this.pega(this.heroi)) {
     const d = M[m]; if (!h || h.st > 0 || !(m in h.esp)) return false;
@@ -177,13 +205,17 @@ export class Sim {
 
   // ---------- Combate ----------
   fere(e, q, de) {
-    if (e.hp <= 0) return; e.hp -= q; this.ev('dano', { id: e.id, t: e.t, x: e.x, z: e.z, q, time: e.time });
+    if (e.hp <= 0) return; if (e.itens) q *= 1 - Math.min(.45, this.soma(e, 'couro')); e.hp -= q; this.ev('dano', { id: e.id, t: e.t, x: e.x, z: e.z, q, time: e.time });
     if (de && de.hp > 0 && !e.alvo && T[e.t].dano && T[e.t].vel && e.time !== de.time && !T[e.t].obreiro && (e.o.k === 'livre' || e.o.k === 'ataca')) e.alvo = de.id;
     if (!this.briga && T[e.t].base && e.time === 1 && e.hp > 0 && e.hp < e.max * (1 - ((e.furia || 0) + 1) / 3)) { // a cada terço de vida perdido, a base rival reage
       e.furia = (e.furia || 0) + 1; const n = Math.round(5 * DIF[this.dif].mult) + 1; this.ev('furia', { x: e.x, z: e.z });
       for (let i = 0; i < n; i++) { const s = this.fac === 'mata' ? 1 : -1, R = FAC[FAC[this.fac].rival].reage, p = this.livrePerto(e.x - s * (4 - i), e.z + s * 4), u = this.cria(R[i % R.length], 1, p.x, p.z); u.o = { k: 'ataca', ...p }; }
     }
+    if (e.hp <= 0 && e.itens) { const i = e.itens.findIndex(i => i.t === 'muiraquita'); if (i >= 0) { this.tira(e, i); e.hp = e.max * .4; this.ev('item', { t: 'muiraquita', x: e.x, z: e.z, r: 3, time: e.time }); } }
     if (e.hp > 0) return;
+    if (e.time === 2 && e.casa && !this.ents.some(o => o.hp > 0 && o.time === 2 && o.casa?.x === e.casa.x && o.casa.z === e.casa.z)) { // acampamento limpo deixa um item
+      const g = BICHOS.find(b => b.x === e.casa.x && b.z === e.casa.z), l = ACHADOS[g?.u.includes('onca') ? 'raro' : 'comum'], t = l[Math.floor(this.rnd() * l.length)]; this.solta({ t, esp: 0 }, e.x, e.z); this.ev('achado', { t, x: e.x, z: e.z });
+    }
     this.ids.delete(e.id); this.morreu = 1; this.ev('morre', { id: e.id, t: e.t, x: e.x, z: e.z, time: e.time });
     if (T[e.t].pred) this.sujo = 1;
     if (!(e.vida <= 0)) { // recompensa vai para o lado que derrubou
@@ -193,7 +225,7 @@ export class Sim {
       if (q) { c.seiva += q; if (lado === 0) this.ev('texto', { x: e.x, z: e.z, txt: '+' + q, cor: '#ffe08a' }); }
       for (const t of [0, 1]) { const h = this.pega(this.conta(t).heroi); if (h && e.time !== t && dist(h, e) < 14 && (e.time < 2 || lado === t)) this.ganhaXp(h, T[e.t].xp || 0); }
     }
-    { const c = this.conta(e.time); if (e.time < 2 && e.id === c.heroi) { c.revive = 15 + e.nivel * 4; c.morto = { nivel: e.nivel, xp: e.xp, max: e.max, manaMax: e.manaMax, bonus: e.bonus }; c.heroi = null; } }
+    { const c = this.conta(e.time); if (e.time < 2 && e.id === c.heroi) { c.revive = 15 + e.nivel * 4; c.morto = { nivel: e.nivel, xp: e.xp, max: e.max, manaMax: e.manaMax, bonus: e.bonus, itens: e.itens }; c.heroi = null; } }
     if (T[e.t].base && !this.fim) { this.fim = e.time ? 1 : -1; this.ev('fim', { v: this.fim }); }
   }
   ganhaXp(h, q) {
@@ -201,7 +233,7 @@ export class Sim {
     while (h.nivel < NIVEL_MAX && h.xp >= xpNivel(h.nivel)) { h.xp -= xpNivel(h.nivel); h.nivel++; h.max += 60; h.hp = Math.min(h.max, h.hp + 120); h.bonus += 5; h.manaMax += 15; h.mana = Math.min(h.manaMax, h.mana + 40); this.ev('nivel', { x: h.x, z: h.z, n: h.nivel, time: h.time }); }
   }
   golpe(u, e) {
-    const d = T[u.t], q = (d.dano + (u.bonus || 0)) * DANO[d.tipo][T[e.t].pred ? 'predio' : T[e.t].armadura]; u.cd = d.recarga; this.ev('golpe', { id: u.id, longe: d.alcance > 2 });
+    const d = T[u.t], q = (d.dano + (u.bonus || 0) + this.soma(u, 'dano')) * DANO[d.tipo][T[e.t].pred ? 'predio' : T[e.t].armadura]; u.cd = d.recarga / (u.pressa > 0 ? 1.3 : 1); this.ev('golpe', { id: u.id, longe: d.alcance > 2 });
     if (d.alcance > 2) this.tiros.push({ id: this.prox++, t: u.t, x: u.x, z: u.z, px: u.x, pz: u.z, y: T[u.t].h * .75, alvo: e.id, q, de: u.id }); else this.fere(e, q, u);
   }
   luta(u, e, anda = true) {
@@ -234,6 +266,7 @@ export class Sim {
     if (this.morreu) { this.ents = this.ents.filter(e => e.hp > 0 && !(T[e.t].no && e.qtd <= 0 && !T[e.t].renova)); this.morreu = 0; }
     if (this.sujo) { this.bloqueia(); this.sujo = 0; }
     if (this.tick % 4 === 0) this.nevoa();
+    this.recolhe();
     if (this.revive > 0 && (this.revive -= DT) <= 0) this.renasce(0);
     if (this.riv.revive > 0 && (this.riv.revive -= DT) <= 0) this.renasce(1);
     if (this.briga && this.tick % DIF[this.dif].ia.pensa === 0) pensa(this, 1, this.ia, DIF[this.dif].ia);
@@ -255,7 +288,8 @@ export class Sim {
   }
   unidade(u) {
     const d = T[u.t], o = u.o; u.cd -= DT;
-    if (u.esp) { for (const m in u.esp) u.esp[m] = Math.max(0, u.esp[m] - DT); u.mana = Math.min(u.manaMax, u.mana + 1.6 * DT); u.hp = Math.min(u.max, u.hp + 1.5 * DT); }
+    if (u.esp) { for (const m in u.esp) u.esp[m] = Math.max(0, u.esp[m] - DT); u.mana = Math.min(u.manaMax, u.mana + (1.6 + this.soma(u, 'mana')) * DT); for (const i of u.itens) i.esp = Math.max(0, (i.esp || 0) - DT); u.hp = Math.min(u.max, u.hp + 1.5 * DT); }
+    if (u.pressa > 0) u.pressa -= DT;
     if (u.vida != null && (u.vida -= DT) <= 0) return this.fere(u, u.hp);
     if (u.st > 0) { u.st -= DT; return; }
     if (d.heroi && u.time === 1 && this.tick % 15 === 0) this.heroiRival(u);
@@ -283,6 +317,10 @@ export class Sim {
   }
   heroiRival(h) { // o herói inimigo usa magia quando vale a pena
     const p = this.ents.filter(e => e.hp > 0 && this.rivais(h, e) && T[e.t].vel && dist(e, h) < 5.5), a = p[0], usa = (m, x, z) => h.esp[m] <= 0 && h.mana >= M[m].mana && h.nivel >= M[m].nivel && this.magia({ m, x, z }, h);
+    if (this.briga) { // itens
+      const tem = t => h.itens.findIndex(i => i.t === t && !(i.esp > 0)), poe = (t, a) => { const i = tem(t); if (i >= 0) this.ordem({ k: 'item', i, x: a?.x, z: a?.z }, h.time); };
+      const g = this.ents.filter(e => e.time === 1 - h.time && e.hp > 0 && dist(e, h) < 9); if (h.hp < h.max * .5 && (g.length || p.length)) poe('garrafada'); if (h.mana < 35 && p.length) poe('cafe'); if (g.length > 3) { poe('berrante'); poe('foguete', g[g.length >> 1]); }
+    }
     if (this.briga) { // magia de nível 3: mira no grupo mais denso ao alcance
       const l = this.ents.filter(e => e.time === 1 - h.time && e.hp > 0 && dist(e, h) < 9); let c = null, n = 2; for (const e of l) { const q = l.filter(o => dist(o, e) < 3.5).length; if (q > n) { n = q; c = e; } }
       if (c) usa(h.t === 'curupira' ? 'manada' : 'queimada', c.x, c.z);
